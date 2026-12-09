@@ -1,6 +1,6 @@
 {
   "name": "widgetcraft",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A Windows workbench for building and previewing Scriptable widgets.",
   "author": "LihFolk",
   "private": true,
@@ -14,6 +14,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",
     "desktop": "electron .",
+    "package:setup": "node desktop/installer/package.mjs",
     "package:win": "npm run build && electron-builder --win nsis zip --x64 --publish never",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node scripts/verify-ui.mjs",
@@ -77,10 +78,15 @@
     },
     "nsis": {
       "artifactName": "${productName}-Setup-${arch}.${ext}",
+      "include": "desktop/setup/graphite.nsh",
+      "installerLanguages": [
+        "en_US",
+        "ru_RU"
+      ],
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false

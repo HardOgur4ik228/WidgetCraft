@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>../resources/icon.ico</ApplicationIcon>
+    <AssemblyName>WidgetCraft-Setup-x64</AssemblyName>
+    <Product>WidgetCraft Setup</Product>
+    <Company>LihFolk</Company>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="../resources/icon.ico" Link="WidgetCraft.ico" />
+    <EmbeddedResource Include="$(SetupPayload)" LogicalName="WidgetCraft.Setup.Payload" Condition="'$(SetupPayload)' != ''" />
+  </ItemGroup>
+</Project>

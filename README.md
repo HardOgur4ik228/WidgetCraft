@@ -8,10 +8,10 @@ WidgetCraft is a standalone Windows workbench for building and previewing [Scrip
 
 | Package | Start |
 | --- | --- |
-| WidgetCraft-Setup-x64.exe | Run the per-user installer and open WidgetCraft from Start |
-| WidgetCraft-Portable-x64.zip | Extract the whole ZIP and start WidgetCraft.exe from the extracted folder |
+| [WidgetCraft-Setup-x64.exe](https://github.com/HardOgur4ik228/WidgetCraft/releases/latest) | Run the standalone per-user installer and open WidgetCraft from Start |
+| [WidgetCraft-Portable-x64.zip](https://github.com/HardOgur4ik228/WidgetCraft/releases/tag/v1.0.0) | Extract the whole ZIP and start WidgetCraft.exe from the extracted folder |
 
-The packages target Windows 10 and Windows 11 x64. No separate Node.js, Python, Rust or browser installation is required. The installer and portable packages in this release are unsigned. Compare the downloaded files with the release SHA-256 manifest.
+The packages target Windows 10 and Windows 11 x64 and include their runtimes. They are unsigned. Compare downloaded files with the SHA-256 manifest from the corresponding release.
 
 To migrate from the browser-based Scriptable Studio, close WidgetCraft and copy just the GUID-named project JSON files from the original '.studio\projects' into '%APPDATA%\WidgetCraft\projects'. Retain the originals and avoid overwriting existing project files. A development checkout can instead point STUDIO_DATA at the original or a backup. Settings from the browser and the desktop use separate profiles. Local project data remains after uninstall.
 
@@ -44,6 +44,13 @@ Use Node.js 24 and run:
 
 For a browser session, run 'npm start' and open http://127.0.0.1:4317. You can also use START.bat from the source checkout. For browser E2E tests, install Chromium with 'npx playwright-core install chromium' or set WIDGETCRAFT_CHROME to your Chromium executable, then run 'npm run test:e2e'. Use 'npm run benchmark' or 'node --expose-gc scripts/benchmark.mjs --long' to measure sandbox startup and inspect memory over repeated runs.
 
+Run `npm run package:setup` on Windows with the .NET 8 SDK to build the standalone installer at `release/standalone/WidgetCraft-Setup-x64.exe`. The built installer contains the runtime and application package for offline installation.
+
 [Roadmap](ROADMAP.md) · [Engineering audit](docs/DELIVERY.md) · [Release notes and packaging](docs/RELEASE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+## Developers
+
+- [HardOgur4ik228](https://github.com/HardOgur4ik228) — project creator and maintainer.
+- OpenAI Codex — AI development assistant for implementation and testing.
 
 WidgetCraft is independent of Apple and Scriptable. WidgetCraft’s own source is distributed under the MIT license. The interface design pass uses [unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0. Third-party dependencies retain their respective licenses.
