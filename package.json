@@ -1,0 +1,33 @@
+{
+  "name": "scriptable-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.12"},
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@monaco-editor/react": "latest",
+    "acorn": "latest",
+    "express": "latest",
+    "html-to-image": "latest",
+    "ipaddr.js": "latest",
+    "lucide-react": "latest",
+    "monaco-editor": "latest",
+    "qrcode": "latest",
+    "quickjs-emscripten": "latest",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "~5.9.3",
+    "vite": "latest"
+  }
+}

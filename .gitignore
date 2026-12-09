@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.studio/
+*.log
+/investigation.cany/
+/release/
+/artifacts/
+/test-results/
+/playwright-report/
+/.env
+/.env.*
+!.env.example

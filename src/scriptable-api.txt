@@ -1,0 +1,111 @@
+declare class Color {
+  constructor(hex: string, alpha?: number);
+  hex: string; alpha: number; red: number; green: number; blue: number;
+  static dynamic(light: Color, dark: Color): Color;
+  static clear(): Color; static black(): Color; static white(): Color;
+  static red(): Color; static green(): Color; static blue(): Color; static gray(): Color;
+  static lightGray(): Color; static darkGray(): Color;
+  static orange(): Color; static yellow(): Color; static purple(): Color; static pink(): Color;
+  static cyan(): Color; static magenta(): Color; static brown(): Color;
+}
+declare class Font {
+  constructor(name: string, size: number);
+  static systemFont(size: number): Font; static regularSystemFont(size: number): Font;
+  static boldSystemFont(size: number): Font; static semiboldSystemFont(size: number): Font;
+  static lightSystemFont(size: number): Font; static mediumSystemFont(size: number): Font;
+  static heavySystemFont(size: number): Font; static thinSystemFont(size: number): Font;
+  static ultraLightSystemFont(size: number): Font; static blackSystemFont(size: number): Font;
+  static italicSystemFont(size: number): Font;
+  static regularMonospacedSystemFont(size: number): Font; static boldMonospacedSystemFont(size: number): Font;
+  static title1(): Font; static title2(): Font; static title3(): Font; static largeTitle(): Font;
+  static body(): Font; static caption1(): Font; static caption2(): Font; static footnote(): Font;
+  static headline(): Font; static subheadline(): Font; static callout(): Font;
+}
+declare class Size { constructor(width: number, height: number); width: number; height: number; }
+declare class Point { constructor(x: number, y: number); x: number; y: number; }
+declare class Rect {
+  constructor(x: number, y: number, width: number, height: number);
+  x: number; y: number; width: number; height: number;
+  origin: Point; size: Size; minX: number; minY: number; maxX: number; maxY: number;
+}
+declare class LinearGradient { colors: Color[]; locations: number[]; startPoint: Point; endPoint: Point; }
+interface ScriptableImage {}
+declare class WidgetText {
+  text: string; font: Font; textColor: Color; textOpacity: number; lineLimit: number;
+  minimumScaleFactor: number; shadowColor: Color; shadowRadius: number; shadowOffset: Point; url: string;
+  leftAlignText(): void; centerAlignText(): void; rightAlignText(): void;
+}
+declare class WidgetImage {
+  image: ScriptableImage; imageSize: Size; imageOpacity: number; tintColor: Color;
+  cornerRadius: number; borderColor: Color; borderWidth: number; url: string;
+  leftAlignImage(): void; centerAlignImage(): void; rightAlignImage(): void;
+  applyFittingContentMode(): void; applyFillingContentMode(): void;
+}
+declare class WidgetContainer {
+  backgroundColor: Color; backgroundImage: ScriptableImage; backgroundGradient: LinearGradient;
+  spacing: number; url: string; cornerRadius: number; borderWidth: number; borderColor: Color;
+  addText(text: string): WidgetText; addStack(): WidgetStack; addImage(image: ScriptableImage): WidgetImage;
+  addSpacer(length?: number): void; setPadding(top: number, left: number, bottom: number, right: number): void;
+}
+declare class WidgetStack extends WidgetContainer {
+  size: Size; layoutVertically(): void; layoutHorizontally(): void;
+  topAlignContent(): void; centerAlignContent(): void; bottomAlignContent(): void;
+}
+declare class ListWidget extends WidgetContainer {
+  addAccessoryWidgetBackground: boolean;
+  refreshAfterDate: Date; useDefaultPadding(): void;
+  presentSmall(): Promise<void>; presentMedium(): Promise<void>; presentLarge(): Promise<void>; presentExtraLarge(): Promise<void>;
+  presentAccessoryCircular(): Promise<void>; presentAccessoryRectangular(): Promise<void>; presentAccessoryInline(): Promise<void>;
+}
+declare class Request {
+  constructor(url: string); url: string; method: string; body: string;
+  headers: Record<string, string>; timeoutInterval: number;
+  response: {statusCode: number; url: string; headers: Record<string,string>};
+  loadJSON(): Promise<any>; loadString(): Promise<string>; loadImage(): Promise<ScriptableImage>;
+  load(): Promise<{toBase64String():string;toRawString():string}>;
+}
+declare class Path {
+  move(point: Point): void; addLine(point: Point): void; addLines(points: Point[]): void;
+  addRect(rect: Rect): void; addRects(rects: Rect[]): void; addEllipse(rect: Rect): void;
+  addRoundedRect(rect: Rect,radius: number,radiusY?: number): void;
+  addQuadCurve(point: Point, control: Point): void; addCurve(point: Point, control1: Point, control2: Point): void;
+  closeSubpath(): void;
+}
+declare class DrawContext {
+  size: Size; opaque: boolean; respectScreenScale: boolean;
+  addPath(path: Path): void; setFillColor(color: Color): void; setStrokeColor(color: Color): void; setLineWidth(width: number): void;
+  fillPath(): void; strokePath(): void; fillRect(rect: Rect): void; strokeRect(rect: Rect): void;
+  fillEllipse(rect: Rect): void; strokeEllipse(rect: Rect): void;
+  setFont(font: Font): void; setTextColor(color: Color): void;
+  setTextAlignedLeft(): void; setTextAlignedCenter(): void; setTextAlignedRight(): void;
+  drawText(text: string, point: Point): void; drawTextInRect(text: string, rect: Rect): void;
+  drawImageAtPoint(image: ScriptableImage, point: Point): void; drawImageInRect(image: ScriptableImage, rect: Rect): void;
+  getImage(): ScriptableImage;
+}
+declare class SFSymbol { static named(name: string): SFSymbol; image: ScriptableImage; applyFont(font: Font): void; }
+declare class FileManager {
+  static local(): FileManager; static iCloud(): FileManager;
+  documentsDirectory(): string; cacheDirectory(): string; libraryDirectory(): string; temporaryDirectory(): string;
+  joinPath(a: string, b: string): string; fileName(path: string, includeExtension?: boolean): string; fileExtension(path: string): string;
+  fileExists(path: string): boolean; isDirectory(path: string): boolean; createDirectory(path: string): void; listContents(path: string): string[];
+  writeString(path:string,value:string): void; readString(path:string): string;
+  writeImage(path:string,image:ScriptableImage): void; readImage(path:string): ScriptableImage;
+  remove(path:string): void; copy(from:string,to:string): void; move(from:string,to:string): void;
+}
+declare const Keychain: {get(key:string):string; set(key:string,value:string):void; contains(key:string):boolean; remove(key:string):void;};
+declare const Device: {
+  isUsingDarkAppearance(): boolean; model(): string; name(): string; systemName(): string; systemVersion(): string;
+  screenSize(): Size; screenResolution(): Size; screenScale(): number; isPhone():boolean; isPad():boolean;
+  locale(): string; language(): string; batteryLevel(): number; isCharging(): boolean;
+};
+declare const Script: {setWidget(widget: ListWidget): void; complete(): void; name(): string;};
+declare class DateFormatter {
+  dateFormat: string; locale: string; string(date:Date): string; date(value:string): Date|null;
+  useShortDateStyle():void; useMediumDateStyle():void; useLongDateStyle():void; useFullDateStyle():void;
+  useShortTimeStyle():void; useMediumTimeStyle():void; useNoDateStyle():void; useNoTimeStyle():void;
+}
+declare const config: { widgetFamily: "small"|"medium"|"large"|"extraLarge"|"accessoryCircular"|"accessoryRectangular"|"accessoryInline";
+  runsInWidget:boolean; runsInAccessoryWidget:boolean; runsInApp:boolean; runsWithSiri:boolean;
+  runsInStudio:boolean; demoMode:boolean; };
+declare const args: {widgetParameter:string; queryParameters:Record<string,string>; plainTexts:string[];
+  images:ScriptableImage[]; fileURLs:string[]; urls:string[]; shortcutParameter:any; studioMetrics:any;};
