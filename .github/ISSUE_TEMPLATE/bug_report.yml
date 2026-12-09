@@ -1,0 +1,22 @@
+name: Bug report
+description: Report a repeatable problem in WidgetCraft
+body:
+  - type: input
+    id: version
+    attributes:
+      label: WidgetCraft version and Windows edition
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a small script with all secrets and private information removed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true

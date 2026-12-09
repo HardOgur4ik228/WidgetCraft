@@ -1,0 +1,13 @@
+name: Feature request
+description: Describe an improvement to the widget workflow
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What behavior would help?

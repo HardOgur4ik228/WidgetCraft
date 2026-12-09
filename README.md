@@ -1,23 +1,49 @@
-# Scriptable Studio
+# WidgetCraft
 
-Локальная среда для JavaScript-виджетов Scriptable на Windows. Для запуска нужен Node.js 22.12 или новее. Дважды нажмите `START.bat`. Он установит зависимости при первом запуске, соберёт приложение и откроет браузер. Окно запуска можно закрыть для остановки сервера.
+WidgetCraft is a standalone Windows workbench for building and previewing [Scriptable](https://scriptable.app/) JavaScript widgets. It bundles its runtime and runs locally. The app can open, edit and export JavaScript without an AI service.
 
-- Откройте пример Hello World или выберите **Template library**. Каждый файл проекта запускается как самостоятельный скрипт. **Ctrl+Enter** запускает активный файл, **Ctrl+S** сохраняет его сразу. Редактор обычно сохраняет изменения автоматически и хранит до 30 сохранённых версий на файл.
-- **Run settings** содержит Demo Mode, параметр `args.widgetParameter` и виртуальный Keychain. Steam и FACEIT используют реальные API при наличии ваших ключей. На iPhone такие ключи нужно добавить в Keychain Scriptable. School Timetable читает ваше расписание в JSON. PC Monitor и Codex Usage используют локальные метрики Windows и журналы токенов Codex при включении **Local metrics**. На iPhone эти два шаблона умеют принимать снимок метрик в JSON через параметр виджета.
-- Studio и предпросмотр по умолчанию открываются в тёмной теме. Тему каждого можно менять отдельно. В Preview режим **On screen** размещает виджет на сетке iPhone 15, а **Widget only** показывает его отдельно. Доступны позиции Home Screen и Lock Screen, отдельный размер iPad, пользовательские обои и экспорт PNG в 3×. PNG содержит только виджет.
-- В **Problems** видны ошибки и предупреждения об эмуляции. **Network** показывает запросы со скрытием распространённых полей авторизации и известных значений ключей. **Console** отображает вывод JavaScript.
-- **Send to iPhone** создаёт QR-код и одноразовую HTTP-ссылку на пять минут. Используйте один Wi‑Fi или локальную сеть. Windows может запросить разрешение на входящее соединение для Node.js в частной сети. После загрузки откройте файл в Scriptable.
+![WidgetCraft editor and iPhone 15 preview](docs/screenshots/workspace.png)
 
-Файлы проектов, история и виртуальное хранилище записываются в `.studio/projects`. Виртуальный Keychain хранится в проекте в обычном JSON. В экспорт и одноразовую ссылку входит только содержимое активного JavaScript-файла. Если секрет записан непосредственно в исходнике, он попадёт в этот файл.
+## Install on Windows
 
-QuickJS выполняется в отдельном рабочем потоке с ограничениями времени и памяти. Сеть доступна через `Request` для публичных HTTP(S)-адресов на стандартных портах. Брокер блокирует локальные адреса и переадресации. Виджет строится средствами браузера, поэтому системные шрифты, SF Symbols, DrawContext и оформление экрана блокировки могут отличаться от iOS. FileManager и Keychain эмулируют локальное состояние проекта. Метод `FileManager.iCloud()` использует то же виртуальное локальное хранилище.
+| Package | Start |
+| --- | --- |
+| WidgetCraft-Setup-x64.exe | Run the per-user installer and open WidgetCraft from Start |
+| WidgetCraft-Portable-x64.zip | Extract the whole ZIP and start WidgetCraft.exe from the extracted folder |
 
-```powershell
-npm.cmd ci
-npm.cmd test
-npm.cmd run build
-npm.cmd start
-```
+The packages target Windows 10 and Windows 11 x64. No separate Node.js, Python, Rust or browser installation is required. The installer and portable packages in this release are unsigned. Compare the downloaded files with the release SHA-256 manifest.
 
-Рабочий адрес по умолчанию — http://127.0.0.1:4317. Параметры `STUDIO_PORT` и `STUDIO_DATA` позволяют задать другой порт и каталог проектов.
+To migrate from the browser-based Scriptable Studio, close WidgetCraft and copy just the GUID-named project JSON files from the original '.studio\projects' into '%APPDATA%\WidgetCraft\projects'. Retain the originals and avoid overwriting existing project files. A development checkout can instead point STUDIO_DATA at the original or a backup. Settings from the browser and the desktop use separate profiles. Local project data remains after uninstall.
 
+## Workbench
+
+- Open a template or drag JavaScript into the window. The desktop uses native file pickers for scripts and PNGs.
+- Use **Ctrl+K** for commands, **Ctrl+Shift+F** to search the active project, **Ctrl+Enter** to run and **Ctrl+S** to save. Monaco provides file search, formatting, autocomplete, hover info, folding, multiple cursors and an optional minimap. Run diagnostics open the affected source line.
+- Choose an iPhone or iPad profile. **On screen** shows widget positions in the device viewport. Use **Place widget** to compare independent renders, then move them to available slots. **Widget only** enlarges the active widget. PNG export uses 3× the logical widget dimensions.
+- **Network** shows sanitized request data, response timing and a run history for the current session. In Run settings, an optional GET mock matches a specific URL. **Run again** repeats the entire script.
+- Add request secrets through **Run settings → Project Keychain**. Use **Export project** from the command palette to archive source without the vault. Local metrics for the PC and Codex templates require permission for each project.
+- **Coding assistant** in the command palette supports local Ollama, OpenRouter and compatible HTTPS endpoints. Choose your model and optionally attach the active file. Remote requests are explicit. The assistant streams its reply and offers a Monaco diff before applying a proposed JavaScript file.
+- **Send to iPhone** shows a QR code for a single source-file download. Connect both devices to the same private Wi-Fi, scan with the iPhone camera, download the file, then open or share it to Scriptable. Links expire after five minutes. Re-enter any required keys in Scriptable on the iPhone.
+
+[Template library screenshot](docs/screenshots/templates.png) · [Compatibility panel screenshot](docs/screenshots/compatibility.png)
+
+## Compatibility and limits
+
+[Scriptable API matrix and module example](docs/API-COMPATIBILITY.md)
+
+WidgetCraft renders with browser text and graphics. iOS-only services such as native alerts, calendars, notifications and location report explicit compatibility errors. Device grid placement and appearance resemble a standard setup and can differ with iOS version, widget tint and display settings. Use a physical iPhone or iPad for final validation. Home Screen pins and run history are session-scoped. The main workbench can switch between English, Russian and Ukrainian; some dialogs, technical diagnostics and template content are in English. Debugging is based on diagnostics, logs and network inspection.
+
+## Development
+
+Use Node.js 24 and run:
+
+    npm ci
+    npm test
+    npm run build
+    npm run desktop
+
+For a browser session, run 'npm start' and open http://127.0.0.1:4317. You can also use START.bat from the source checkout. For browser E2E tests, install Chromium with 'npx playwright-core install chromium' or set WIDGETCRAFT_CHROME to your Chromium executable, then run 'npm run test:e2e'. Use 'npm run benchmark' or 'node --expose-gc scripts/benchmark.mjs --long' to measure sandbox startup and inspect memory over repeated runs.
+
+[Roadmap](ROADMAP.md) · [Engineering audit](docs/DELIVERY.md) · [Release notes and packaging](docs/RELEASE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+WidgetCraft is independent of Apple and Scriptable. WidgetCraft’s own source is distributed under the MIT license. The interface design pass uses [unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0. Third-party dependencies retain their respective licenses.
