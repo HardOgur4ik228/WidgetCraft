@@ -19,7 +19,7 @@ The original Studio used React and Monaco in a browser, a loopback Express serve
 - The Chromium scenario covers editor diagnostics and recovery, project search, settings and locale controls, templates, two independently pinned widgets, PNG export, and the 320 px and 390 px layouts.
 - A 200-run QuickJS benchmark on the development PC measured 115 ms median and 306 ms p95. Process RSS after a forced collection was 90 MiB before the run and 87 MiB afterward. This is a local soak result.
 - The shipped server dependency audit found zero advisories. The full npm audit reports 11 moderate advisories in build-only dependencies of Electron Builder. The build toolchain is removed from the packaged app.
-- The Windows installer and portable test procedures live in the [desktop verification scripts](../desktop/). A separate Windows 10 machine and a physical iPhone were outside the local test environment.
+- The final NSIS installer was installed for the current Windows 11 x64 user, launched, and uninstalled. The portable ZIP was freshly extracted and launched. Both verified native controls, packaged QuickJS execution, Windows-protected Keychain storage, and JavaScript drop import. The procedures live in the [desktop verification scripts](../desktop/). A separate Windows 10 machine and a physical iPhone were outside the local test environment.
 
 ## Current limits
 

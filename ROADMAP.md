@@ -4,11 +4,12 @@ See the [delivery checklist and audit](docs/DELIVERY.md) for what has been built
 
 ## 1.0 delivery
 
-- [ ] Bundle the local server and Chromium in a Windows installer and portable ZIP
+- [x] Bundle and verify the Windows installer and portable ZIP
 - [x] Expand the Scriptable runtime, document each compatibility level and keep project code outside the host runtime
 - [x] Refine the editor, project workflow, preview, network tools and optional assistant
 - [x] Add reproducible build, test and release checks
-- [ ] Verify artifacts locally, then prepare a private GitHub repository and a release draft
+- [x] Create and verify a private GitHub repository
+- [ ] Publish the first release after approval
 
 ## After 1.0
 
