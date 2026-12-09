@@ -1,5 +1,6 @@
-import type {CSSProperties, ReactNode} from 'react';
-import {Activity, Bell, Bolt, Calendar, Circle, Cloud, Code2, Flame, Gamepad2, Heart, Image as ImageIcon, Lock, Moon, Sparkles, Star, Sun, Terminal, Wifi} from 'lucide-react';
+import {Fragment, useEffect, useState, type CSSProperties, type ReactNode} from 'react';
+import {Activity, BatteryFull, BatteryCharging, Bell, Bolt, Calendar, Circle, Clock, Cloud, CloudDrizzle, CloudLightning, CloudRain, CloudSnow, Code2, Flame, Gamepad2, Heart, Image as ImageIcon, Lock, Moon, Sparkles, Star, Sun, Terminal, Wifi} from 'lucide-react';
+import {formatWidgetDate, type WidgetDateStyle} from '../shared/widget-date.mjs';
 
 interface Color {hex: string; alpha: number}
 interface Point {x:number;y:number}
@@ -16,11 +17,13 @@ export interface WidgetNode {
   borderWidth?:number; borderColor?:Color; cornerRadius?:number; url?:string; text?:string; font?:Font; textColor?:Color;
   textOpacity?:number; lineLimit?:number; shadowColor?:Color; shadowRadius?:number; shadowOffset?:Point;
   image?:Drawing; imageSize?:Size; imageOpacity?:number; tintColor?:Color; fit?:'cover'|'contain';length?:number|null;
+  date?:string; dateStyle?:WidgetDateStyle;
 }
 
 const symbols = {activity:Activity,bell:Bell,bolt:Bolt,calendar:Calendar,circle:Circle,cloud:Cloud,code:Code2,flame:Flame,
   gamecontroller:Gamepad2,heart:Heart,lock:Lock,moon:Moon,sparkles:Sparkles,star:Star,sun:Sun,
-  'sun.max':Sun,terminal:Terminal,wifi:Wifi,photo:ImageIcon};
+  clock:Clock,'sun.max':Sun,terminal:Terminal,wifi:Wifi,photo:ImageIcon,battery:BatteryFull,'battery.100':BatteryFull,
+  'battery.100.bolt':BatteryCharging,'cloud.drizzle':CloudDrizzle,'cloud.rain':CloudRain,'cloud.snow':CloudSnow,'cloud.bolt':CloudLightning};
 const num = (value:unknown,fallback=0,min=0,max=2000) => typeof value==='number' && Number.isFinite(value)? Math.max(min,Math.min(max,value)):fallback;
 const opacity = (value:unknown) => num(value,1,0,1);
 const string = (value:unknown) => typeof value==='string'?value:'';
@@ -73,7 +76,8 @@ function imageBody(image:Drawing|undefined,style:CSSProperties={},tint?:string,d
   }
   const src=inlineSource(image);
   if(!src) return null;
-  if(tint) return <span aria-label="Tinted widget image" style={{display:'block',width:24,height:24,...style,backgroundColor:tint,mask:'url('+src+') center / contain no-repeat'}}/>;
+  if(tint) return <span aria-label="Tinted widget image" style={{display:'block',width:24,height:24,...style,backgroundColor:tint,
+    mask:'url('+src+') center / '+(style.objectFit??'contain')+' no-repeat'}}/>;
   return <img alt="" src={src} style={{maxWidth:'100%',maxHeight:'100%',...style}}/>;
 }
 function Draw({command,depth}:{command:DrawCommand;depth:number}) {
@@ -97,7 +101,11 @@ function Draw({command,depth}:{command:DrawCommand;depth:number}) {
   return null;
 }
 
-function Node({node,depth,budget}:{node:WidgetNode;depth:number;budget:{left:number}}) {
+function displayText(node:WidgetNode,now:number) {
+  return node.date&&node.dateStyle?formatWidgetDate(node.date,node.dateStyle,now)||string(node.text):string(node.text);
+}
+
+function renderNode(node:WidgetNode,depth:number,budget:{left:number},now:number,parentDirection?:string):ReactNode {
   if(!node || depth>24 || --budget.left<0) return null;
   const link=safeLink(node.url);
   const select=link?()=>window.open(link,'_blank','noopener,noreferrer'):undefined;
@@ -111,8 +119,9 @@ function Node({node,depth,budget}:{node:WidgetNode;depth:number;budget:{left:num
     return <span className="widget-text" {...clickable} style={{
       ...font(node.font),color:color(node.textColor),opacity:opacity(node.textOpacity),textAlign:textAlign(node.alignment),
       textShadow:shadow?signed(node.shadowOffset?.x)+'px '+signed(node.shadowOffset?.y)+'px '+num(node.shadowRadius)+'px '+shadow:undefined,
-      display:lines?'-webkit-box':undefined,WebkitLineClamp:lines||undefined,WebkitBoxOrient:lines?'vertical':undefined
-    }}>{string(node.text).slice(0,12000)}</span>;
+      whiteSpace:lines===1?'nowrap':undefined,textOverflow:lines===1?'ellipsis':undefined,
+      display:lines>1?'-webkit-box':undefined,WebkitLineClamp:lines>1?lines:undefined,WebkitBoxOrient:lines>1?'vertical':undefined
+    }}>{displayText(node,now).slice(0,12000)}</span>;
   }
   const borderColor=color(node.borderColor);
   const border=borderColor && node.borderWidth ? num(node.borderWidth,0,0,30)+'px solid '+borderColor : undefined;
@@ -120,7 +129,7 @@ function Node({node,depth,budget}:{node:WidgetNode;depth:number;budget:{left:num
     const imageStyle:CSSProperties={width:num(node.imageSize?.width)||undefined,
       height:num(node.imageSize?.height)||undefined,objectFit:node.fit==='cover'?'cover':'contain',
       opacity:opacity(node.imageOpacity),border,borderRadius:num(node.cornerRadius)};
-    return <span className="widget-image" {...clickable} style={{alignSelf:cssAlign(node.alignment)}}>{imageBody(node.image,imageStyle,color(node.tintColor))}</span>;
+    return <span className="widget-image" {...clickable} style={{alignSelf:parentDirection==='row'?undefined:cssAlign(node.alignment)}}>{imageBody(node.image,imageStyle,color(node.tintColor))}</span>;
   }
   if(node.type!=='widget'&&node.type!=='stack') return null;
   const bgGradient=gradient(node.backgroundGradient);
@@ -133,7 +142,9 @@ function Node({node,depth,budget}:{node:WidgetNode;depth:number;budget:{left:num
     border,borderRadius:num(node.cornerRadius)||undefined
   }}>
     {node.backgroundImage && !bgGradient && !bgUrl && <div className="widget-bg">{imageBody(node.backgroundImage,{width:'100%',height:'100%'})}</div>}
-    {Array.isArray(node.children)&&node.children.slice(0,250).map((child,index)=><Node key={index} node={child} depth={depth+1} budget={budget}/>)}
+    {Array.isArray(node.children)&&node.children.slice(0,250).map((child,index)=><Fragment key={index}>
+      {renderNode(child,depth+1,budget,now,node.direction)}
+    </Fragment>)}
   </div>;
 }
 function inlineWidget(root:WidgetNode):WidgetNode {
@@ -155,5 +166,18 @@ function inlineWidget(root:WidgetNode):WidgetNode {
     children:[...(icon?[icon]:[]),...(text?[text]:[])]};
 }
 export function Widget({node,inline=false}:{node:WidgetNode;inline?:boolean}) {
-  return <Node node={inline?inlineWidget(node):node} depth={0} budget={{left:850}}/>;
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    let remaining=850;
+    function includesDate(current:WidgetNode,depth=0):boolean {
+      if(!current||depth>24||--remaining<0) return false;
+      return Boolean(current.date&&current.dateStyle) || Boolean(Array.isArray(current.children)&&
+        current.children.slice(0,250).some(child=>includesDate(child,depth+1)));
+    }
+    if(!includesDate(node)) return;
+    setNow(Date.now());
+    const interval=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(interval);
+  },[node]);
+  return renderNode(inline?inlineWidget(node):node,0,{left:850},now);
 }

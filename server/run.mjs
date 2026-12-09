@@ -1,7 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 import { brokerRequest, inspectResponseSecrets, inspectSecrets, inspectedURL, inspectedRecord, scrub, sensitive } from './network.mjs';
-import { validateSource } from '../shared/syntax.mjs';
+import { sourceLimit, validateSource } from '../shared/syntax.mjs';
+import { deviceProfile } from '../shared/placement.mjs';
 
 const families = new Set(['small','medium','large','extraLarge','accessoryCircular','accessoryRectangular','accessoryInline']);
 const asString = value => typeof value === 'string' ? value : '';
@@ -32,15 +33,29 @@ function outputOf(value) {
   };
 }
 function diagnostic(error,secrets) {
+  const stack=String(error?.stack ?? '');
+  const moduleLocation=stack.match(/project-module:([^\r\n]+?\.js):(\d+)(?::\d+)?/i);
+  const prefix=moduleLocation ? moduleLocation[1]+':'+Math.max(1,Number(moduleLocation[2])-1)+' · ' : '';
   const message = scrub(error?.message ?? error,secrets).slice(0,2000);
   if (/interrupted/i.test(message)) return {kind:'timeout',message:'Script execution timed out'};
-  const location = String(error?.stack ?? '').match(/widget\.js:(\d+)(?::(\d+))?/);
-  return {kind:'runtime',message,line:location ? Math.max(1,Number(location[1])-1) : undefined,column:location?.[2]?Number(location[2]):undefined};
+  const location = stack.match(/(?:^|[ (])widget\.js:(\d+)(?::(\d+))?/m);
+  return {kind:'runtime',message:scrub(prefix,secrets)+message,line:location ? Math.max(1,Number(location[1])-1) : undefined,
+    column:location?.[2]?Number(location[2]):undefined};
+}
+
+function projectModules(modules) {
+  if (!Array.isArray(modules)) return [];
+  return modules.slice(0,32).flatMap(file => {
+    const name=asString(file?.name);
+    if (!/^[^\x00-\x1f<>:"/\\|?*]{1,100}\.js$/i.test(name) ||
+      typeof file.source!=='string' || file.source.length>sourceLimit) return [];
+    return [{key:name.toLowerCase(),name,source:file.source}];
+  });
 }
 
 export async function runScript({
   source, name = 'Untitled', state = {}, family = 'medium', parameter = '', dark = false,
-  demo = false, metrics = null, timeout = 12000, request = brokerRequest, signal
+  demo = false, metrics = null, device, modules = [], timeout = 12000, request = brokerRequest, signal
 } = {}) {
   const result = empty();
   const started = performance.now();
@@ -53,9 +68,9 @@ export async function runScript({
     const controller = new AbortController();
     const worker = new Worker(new URL('./sandbox.mjs',import.meta.url),{
       workerData:{
-        source,deadline:Date.now()+maxTime,
+        source,modules:projectModules(modules),deadline:Date.now()+maxTime,
         environment:{state:state ?? {},name:asString(name),family:families.has(family)?family:'medium',
-          parameter:asString(parameter).slice(0,4000),dark:Boolean(dark),demo:Boolean(demo),metrics}
+          parameter:asString(parameter).slice(0,4000),dark:Boolean(dark),demo:Boolean(demo),metrics,device:deviceProfile(device)}
       },execArgv:[],resourceLimits:{maxOldGenerationSizeMb:96,stackSizeMb:4}
     });
     let completed = false;
@@ -80,7 +95,7 @@ export async function runScript({
         return {
           method:asString(input.method).toUpperCase() || 'GET',url:inspectedURL(input.url,secrets),
           status:response?.statusCode ?? null,requestHeaders:inspectedRecord(input.headers,secrets),
-          headers,body:scrub(body,secrets).slice(0,20000),error:error?scrub(error,secrets):null,time
+          headers,body:scrub(body,secrets).slice(0,20000),error:error?scrub(error,secrets):null,time,mock:response?.mock===true
         };
       });
       resolve(result);

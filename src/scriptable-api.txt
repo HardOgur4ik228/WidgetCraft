@@ -29,11 +29,33 @@ declare class Rect {
   origin: Point; size: Size; minX: number; minY: number; maxX: number; maxY: number;
 }
 declare class LinearGradient { colors: Color[]; locations: number[]; startPoint: Point; endPoint: Point; }
-interface ScriptableImage {}
+declare class Data {
+  private constructor();
+  static fromString(text: string): Data;
+  static fromBytes(bytes: number[]): Data;
+  static fromBase64String(base64: string): Data | null;
+  static fromFile(path: string): Data | null;
+  static fromJPEG(image: Image): Data | null;
+  static fromPNG(image: Image): Data | null;
+  getBytes(): number[]; toBase64String(): string; toRawString(encoding?: string): string | null;
+}
+declare class Image {
+  private constructor();
+  readonly size: Size;
+  static fromData(data: Data): Image | null;
+  static fromFile(path: string): Image | null;
+}
+type ScriptableImage = Image;
 declare class WidgetText {
   text: string; font: Font; textColor: Color; textOpacity: number; lineLimit: number;
   minimumScaleFactor: number; shadowColor: Color; shadowRadius: number; shadowOffset: Point; url: string;
   leftAlignText(): void; centerAlignText(): void; rightAlignText(): void;
+}
+declare class WidgetDate {
+  date: Date; font: Font; textColor: Color; textOpacity: number; lineLimit: number;
+  minimumScaleFactor: number; shadowColor: Color; shadowRadius: number; shadowOffset: Point; url: string;
+  leftAlignText(): void; centerAlignText(): void; rightAlignText(): void;
+  applyDateStyle(): void; applyTimeStyle(): void; applyRelativeStyle(): void; applyOffsetStyle(): void; applyTimerStyle(): void;
 }
 declare class WidgetImage {
   image: ScriptableImage; imageSize: Size; imageOpacity: number; tintColor: Color;
@@ -44,7 +66,7 @@ declare class WidgetImage {
 declare class WidgetContainer {
   backgroundColor: Color; backgroundImage: ScriptableImage; backgroundGradient: LinearGradient;
   spacing: number; url: string; cornerRadius: number; borderWidth: number; borderColor: Color;
-  addText(text: string): WidgetText; addStack(): WidgetStack; addImage(image: ScriptableImage): WidgetImage;
+  addText(text: string): WidgetText; addDate(date: Date): WidgetDate; addStack(): WidgetStack; addImage(image: ScriptableImage): WidgetImage;
   addSpacer(length?: number): void; setPadding(top: number, left: number, bottom: number, right: number): void;
 }
 declare class WidgetStack extends WidgetContainer {
@@ -62,7 +84,7 @@ declare class Request {
   headers: Record<string, string>; timeoutInterval: number;
   response: {statusCode: number; url: string; headers: Record<string,string>};
   loadJSON(): Promise<any>; loadString(): Promise<string>; loadImage(): Promise<ScriptableImage>;
-  load(): Promise<{toBase64String():string;toRawString():string}>;
+  load(): Promise<Data>;
 }
 declare class Path {
   move(point: Point): void; addLine(point: Point): void; addLines(points: Point[]): void;
@@ -88,8 +110,9 @@ declare class FileManager {
   documentsDirectory(): string; cacheDirectory(): string; libraryDirectory(): string; temporaryDirectory(): string;
   joinPath(a: string, b: string): string; fileName(path: string, includeExtension?: boolean): string; fileExtension(path: string): string;
   fileExists(path: string): boolean; isDirectory(path: string): boolean; createDirectory(path: string): void; listContents(path: string): string[];
-  writeString(path:string,value:string): void; readString(path:string): string;
-  writeImage(path:string,image:ScriptableImage): void; readImage(path:string): ScriptableImage;
+  writeString(path:string,value:string): void; readString(path:string): string | null;
+  write(path:string,data:Data): void; read(path:string): Data | null;
+  writeImage(path:string,image:ScriptableImage): void; readImage(path:string): ScriptableImage | null;
   remove(path:string): void; copy(from:string,to:string): void; move(from:string,to:string): void;
 }
 declare const Keychain: {get(key:string):string; set(key:string,value:string):void; contains(key:string):boolean; remove(key:string):void;};
@@ -104,6 +127,21 @@ declare class DateFormatter {
   useShortDateStyle():void; useMediumDateStyle():void; useLongDateStyle():void; useFullDateStyle():void;
   useShortTimeStyle():void; useMediumTimeStyle():void; useNoDateStyle():void; useNoTimeStyle():void;
 }
+declare class RelativeDateTimeFormatter {
+  locale: string; string(date: Date, referenceDate: Date): string;
+  useNamedDateTimeStyle(): void; useNumericDateTimeStyle(): void;
+}
+declare class Timer {
+  timeInterval: number; repeats: boolean;
+  schedule(callback: () => void | Promise<void>): void; invalidate(): void;
+  static schedule(timeInterval: number, repeats: boolean, callback: () => void | Promise<void>): Timer;
+}
+declare function importModule(name: string): any;
+declare const module: { readonly filename: string; exports: any };
+declare function log(...values: any[]): void;
+declare function logWarning(...values: any[]): void;
+declare function logError(...values: any[]): void;
+declare const console: {log: typeof log; warn: typeof logWarning; error: typeof logError; info: typeof log; logError: typeof logError};
 declare const config: { widgetFamily: "small"|"medium"|"large"|"extraLarge"|"accessoryCircular"|"accessoryRectangular"|"accessoryInline";
   runsInWidget:boolean; runsInAccessoryWidget:boolean; runsInApp:boolean; runsWithSiri:boolean;
   runsInStudio:boolean; demoMode:boolean; };
