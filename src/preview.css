@@ -1,0 +1,54 @@
+.preview .device-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(68px, auto) auto;
+  align-items: center;
+}
+.preview .device-options select,
+.preview .placement-controls select {
+  width: 100%;
+  max-width: none;
+  text-overflow: ellipsis;
+}
+.device-select { display: flex; position: relative; align-items: center; min-width: 0 }
+.device-select svg { position: absolute; left: 8px; color: var(--muted); pointer-events: none }
+.preview .device-select select { padding-left: 29px }
+.preview .place-widget { min-height: 32px; padding: 0 8px; font-size: 12px; white-space: nowrap }
+.preview .placement-controls { justify-content: flex-start; padding-top: 0; gap: 6px }
+.preview .placement-controls select[aria-label="Selected Home Screen widget"] { flex: 1 1 0; width: 0 }
+.preview .placement-controls select[aria-label="Widget position"] { width: auto; min-width: 112px; max-width: 55% }
+.preview .placement-controls .icon-btn { width: 32px; height: 32px; flex: none }
+
+.preview .preview-surface.device-tablet { border-radius: 39px }
+.device-chrome { position: absolute; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 5px #142c49a0 }
+.device-chrome .device-camera-dot { width: 9px; height: 9px; top: 10px }
+.device-status-icons { position: absolute; top: 16px; right: 24px; display: flex; align-items: center; gap: 5px }
+.device-status-time { position: absolute; top: 16px; left: 27px; font-weight: 650; font-size: 15px; line-height: 21px }
+.device-tablet .device-status-icons { right: 24px }
+.device-tablet .device-status-time { left: 24px }
+.device-tablet .device-bottom { width: 156px }
+.device-chrome .device-bottom { box-shadow: 0 0 1px #182f4b99 }
+.device-chrome .lock-time { letter-spacing: -0.07em }
+.device-tablet .device-chrome .lock-time { font-size: 88px }
+.home-dock {
+  position: absolute; bottom: 30px; left: 50%; display: flex; align-items: center; gap: 15px; padding: 12px 16px;
+  transform: translateX(-50%); border-radius: 30px; border: 1px solid #fff4; background: #e6edf44a;
+}
+.home-dock > span { width: 47px; height: 47px; border-radius: 13px; background: #f0f4fabf; box-shadow: 0 2px 6px #20324920 }
+.home-dock > span:nth-child(2n) { background: #9fb6da9c }
+.home-dock > span:nth-child(3n) { background: #c5d5e8a9 }
+.device-tablet .home-dock > span { width: 52px; height: 52px }
+
+.widget-frame.home-pin { cursor: grab }
+.widget-frame.home-pin:active { cursor: grabbing }
+.widget-frame.home-pin.selected { outline: 3px solid #fcfbff; outline-offset: 3px }
+.widget-frame.home-pin:focus-visible { outline: 3px solid #182a4a; outline-offset: 4px }
+.home-drop { position: absolute; z-index: 3; border: 3px dashed #edf5ffc9; border-radius: 23px; pointer-events: none }
+.home-drop.active { border-style: solid; background: #edf5ff36 }
+.preview .lock-widget.inline-widget .no-widget { font-size: 12px; line-height: 1 }
+.preview .lock-widget.circular .no-widget { font-size: 10px; padding: 5px; gap: 2px }
+
+@media (max-width: 420px) {
+  .preview .device-options, .preview .preview-mode { padding-inline: 8px }
+  .preview .device-options { gap: 5px }
+  .preview .stage { margin-inline: 8px }
+}

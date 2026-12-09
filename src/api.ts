@@ -15,7 +15,7 @@ export const sizes: Record<Family, {label: string; width: number; height: number
   accessoryInline:{label:'Inline',width:234,height:26},
 };
 export interface Diagnostic {kind: string; message: string; line?: number; column?: number}
-export interface NetworkEvent {method: string; url: string; status: number|null; requestHeaders: Record<string,string>; headers: Record<string,string>; body: string; error: string|null; time: number}
+export interface NetworkEvent {method: string; url: string; status: number|null; requestHeaders: Record<string,string>; headers: Record<string,string>; body: string; error: string|null; time: number;mock?:boolean}
 export interface RunResult {
   widget: import('./widget').WidgetNode|null;
   logs:{level:string;text:string}[]; warnings:string[]; network:NetworkEvent[];

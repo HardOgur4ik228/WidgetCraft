@@ -1,33 +1,89 @@
 {
-  "name": "scriptable-studio",
+  "name": "widgetcraft",
   "version": "1.0.0",
+  "description": "A Windows workbench for building and previewing Scriptable widgets.",
+  "author": "LihFolk",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22.12"},
+  "main": "desktop/main.mjs",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "desktop": "electron .",
+    "package:win": "npm run build && electron-builder --win nsis zip --x64 --publish never",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node scripts/verify-ui.mjs",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
-    "@monaco-editor/react": "latest",
     "acorn": "latest",
     "express": "latest",
-    "html-to-image": "latest",
     "ipaddr.js": "latest",
-    "lucide-react": "latest",
-    "monaco-editor": "latest",
     "qrcode": "latest",
-    "quickjs-emscripten": "latest",
-    "react": "latest",
-    "react-dom": "latest"
+    "quickjs-emscripten": "latest"
   },
   "devDependencies": {
+    "@monaco-editor/react": "latest",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "electron": "45.6.2",
+    "electron-builder": "26.18.0",
+    "html-to-image": "latest",
+    "lucide-react": "latest",
+    "monaco-editor": "latest",
+    "playwright-core": "1.65.2",
+    "react": "latest",
+    "react-dom": "latest",
     "typescript": "~5.9.3",
     "vite": "latest"
+  },
+  "overrides": {
+    "dompurify": "3.5.1",
+    "tar": "8.1.6"
+  },
+  "build": {
+    "appId": "com.lihfolk.widgetcraft",
+    "productName": "WidgetCraft",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop/resources"
+    },
+    "files": [
+      "desktop/main.mjs",
+      "desktop/native-files.mjs",
+      "desktop/preload.cjs",
+      "desktop/resources/icon.ico",
+      "dist/**",
+      "server/**",
+      "shared/**"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "icon": "desktop/resources/icon.ico",
+      "artifactName": "${productName}-Portable-${arch}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${arch}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

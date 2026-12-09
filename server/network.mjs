@@ -86,7 +86,7 @@ export function inspectedRecord(record,secrets) {
   return Object.fromEntries(Object.entries(record ?? {}).map(([k,v])=>[scrub(k,secrets),sensitive.test(k)?hidden:scrub(v,secrets)]));
 }
 
-export async function brokerRequest(input,{signal} = {}) {
+export async function brokerRequest(input,{signal,onChunk} = {}) {
   const url = new URL(input.url);
   if (!['http:','https:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Request requires a public HTTP(S) URL without embedded credentials');
@@ -106,7 +106,7 @@ export async function brokerRequest(input,{signal} = {}) {
   headers['accept-encoding'] = 'identity';
   const body = typeof input.body === 'string' && !['GET','HEAD'].includes(method) ? input.body : null;
   if (body !== null) headers['content-length'] = Buffer.byteLength(body);
-  const deadline = AbortSignal.timeout(Math.max(100,Math.min(10000,(Number(input.timeoutInterval)||10)*1000)));
+  const deadline = AbortSignal.timeout(Math.max(100,Math.min(onChunk?60000:10000,(Number(input.timeoutInterval)||10)*1000)));
   const requestSignal = signal ? AbortSignal.any([signal,deadline]) : deadline;
   return new Promise((resolve,reject) => {
     const handler = url.protocol === 'https:' ? https : http;
@@ -121,7 +121,9 @@ export async function brokerRequest(input,{signal} = {}) {
       response.on('data', chunk => {
         received += chunk.length;
         if (received > maxBody) outgoing.destroy(new Error('HTTP response exceeds 2 MB'));
-        else chunks.push(chunk);
+        else if(onChunk&&response.statusCode>=200&&response.statusCode<300) {
+          try{onChunk(chunk);}catch(error){outgoing.destroy(error);}
+        } else chunks.push(chunk);
       });
       response.on('error',reject);
       response.on('end', () => {

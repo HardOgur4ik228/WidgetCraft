@@ -1,29 +1,41 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownToLine, Braces, Check, ChevronDown, ChevronRight, CodeXml, Copy, FileCode2, Folder, History,
-  KeyRound, Layers3, Menu, Moon, MoreHorizontal, Pencil, Play, Plus, Smartphone, Square, Sun, Trash2, Upload, X } from 'lucide-react';
-import { api, exportScript, message, type Adapter, type Diagnostic, type Family, type Project, type RunResult, type ScriptFile, type Template, type Transfer } from './api';
+import { ArrowDownToLine, Bell, Braces, Check, ChevronDown, ChevronRight, CodeXml, Command as CommandIcon, Copy, FileCode2, Folder, History,
+  KeyRound, Layers3, Menu, Moon, MoreHorizontal, PanelLeft, Pencil, Play, Plus, Settings2, Smartphone, Square, Sun, Trash2, Upload, X } from 'lucide-react';
+import { api, download, exportScript, message, type Adapter, type Diagnostic, type Family, type Project, type RunResult, type ScriptFile, type Template, type Transfer } from './api';
 import { sourceLimit, validateSource } from '../shared/syntax.mjs';
 import { CodeEditor, type MonacoAPI, type MountedEditor } from './editor';
 import { Preview } from './Preview';
 import { Output, type OutputTab } from './Output';
+import { Assistant } from './Assistant';
+import { Compatibility } from './Compatibility';
+import { TemplateLibrary } from './TemplateLibrary';
+import { Commands, PanelGrip, ProjectSearch, type Command } from './WorkspaceTools';
+import { desktop, type DesktopScript } from './desktop-bridge';
+import { translate, type Language } from './i18n';
+import { deviceProfile, widgetSizeFor, type DeviceId } from '../shared/placement.mjs';
 
-type Settings = {appearanceVersion:1;family:Family;theme:'light'|'dark';previewDark:boolean;auto:boolean;demo:boolean;metrics:boolean;parameters:Record<string,string>};
-const defaults:Settings={appearanceVersion:1,family:'medium',theme:'dark',previewDark:true,auto:true,demo:false,metrics:false,parameters:{}};
+type Settings = {appearanceVersion:1;family:Family;device:DeviceId;theme:'light'|'dark'|'oled';previewDark:boolean;auto:boolean;demo:boolean;metricsProjects:Record<string,boolean>;
+  parameters:Record<string,string>;language:Language;accent:'blue'|'teal'|'amber';minimap:boolean;leftWidth:number;rightWidth:number;
+  hideProjects:boolean;hidePreview:boolean;mock:{enabled:boolean;url:string;status:number;body:string}};
+const defaultMock={enabled:false,url:'',status:200,body:'{}'};
+const defaults:Settings={appearanceVersion:1,family:'medium',device:'iphone-15',theme:'dark',previewDark:true,auto:true,demo:false,metricsProjects:{},
+  parameters:{},language:'en',accent:'blue',minimap:false,leftWidth:240,rightWidth:440,hideProjects:false,hidePreview:false,mock:defaultMock};
 const read = <T,>(key:string,fallback:T):T => {
   try {return JSON.parse(localStorage.getItem('studio-'+key)??'null')??fallback;} catch {return fallback;}
 };
 const write=(key:string,value:unknown)=>{try {localStorage.setItem('studio-'+key,JSON.stringify(value));} catch { /* Browser storage is optional. */ }};
 const patchPath=(project:string,file:string)=>'/projects/'+project+'/files/'+file;
-type DialogName='new'|'templates'|'rename-project'|'rename-file'|'new-file'|'delete-project'|'delete-file'|'settings'|'history'|'transfer';
+type DialogName='new'|'templates'|'rename-project'|'rename-file'|'new-file'|'delete-project'|'delete-file'|'settings'|'history'|'transfer'|
+  'commands'|'search'|'notifications'|'appearance'|'compatibility'|'assistant';
 type Draft={project:string;source:string};
 
-function Modal({title,children,close}:{title:string;children:ReactNode;close:()=>void}) {
+function Modal({title,children,close,wide=false,closeLabel='Close'}:{title:string;children:ReactNode;close:()=>void;wide?:boolean;closeLabel?:string}) {
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const dialog=ref.current;dialog?.showModal();return ()=>dialog?.close();},[]);
-  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={event=>{event.preventDefault();close();}}
+  return <dialog ref={ref} className={'dialog '+(wide?'wide-dialog':'')} aria-label={title} onCancel={event=>{event.preventDefault();close();}}
     onClick={event=>{if(event.target===event.currentTarget) close();}}>
     <div className="dialog-content">
-      <header><h2>{title}</h2><button className="icon-btn" aria-label="Close dialog" onClick={close}><X size={19}/></button></header>
+      <header><h2>{title}</h2><button className="icon-btn" aria-label={closeLabel} onClick={close}><X size={19}/></button></header>
       {children}
     </div>
   </dialog>;
@@ -36,9 +48,12 @@ function CheckField({label,description,checked,change}:{label:string;description
 export function App() {
   const [settings,setSettings]=useState<Settings>(()=>{
     const saved=read<Partial<Settings>>('settings',{});
-    return {...defaults,...saved,...(saved.appearanceVersion===1?{}:{
+    const restored={...defaults,...saved,...(saved.appearanceVersion===1?{}:{
       appearanceVersion:defaults.appearanceVersion,theme:defaults.theme,previewDark:defaults.previewDark
     })};
+    restored.device=deviceProfile(restored.device).id;
+    if(restored.family==='extraLarge'&&!widgetSizeFor(restored.family,restored.device))restored.device='ipad-pro-11';
+    return restored;
   });
   const [projects,setProjects]=useState<Project[]>([]);
   const [templates,setTemplates]=useState<Template[]>([]);
@@ -60,6 +75,11 @@ export function App() {
   const [field,setField]=useState('');
   const [busy,setBusy]=useState(false);
   const [toast,setToast]=useState('');
+  const [notifications,setNotifications]=useState<{id:number;time:number;text:string}[]>([]);
+  const [openProjects,setOpenProjects]=useState<string[]>(()=>read('open-projects',[]));
+  const [dragging,setDragging]=useState(false);
+  const [renderContext,setRenderContext]=useState<{widgetKey:string;family:Family;device:DeviceId;dark:boolean;demo:boolean}>();
+  const [pendingJump,setPendingJump]=useState<{id:string;line:number;column:number}|null>(null);
   const [keys,setKeys]=useState<string[]>([]);
   const [keyName,setKeyName]=useState('');
   const [keyValue,setKeyValue]=useState('');
@@ -73,6 +93,7 @@ export function App() {
   const monaco=useRef<MonacoAPI|null>(null);
   const running=useRef<AbortController|null>(null);
   const upload=useRef<HTMLInputElement>(null);
+  const bundleInput=useRef<HTMLInputElement>(null);
   const importIntoProject=useRef(false);
   const project=projects.find(item=>item.id===selection.project);
   const file=project?.files.find(item=>item.id===selection.file);
@@ -80,11 +101,18 @@ export function App() {
   const projectId=project?.id??'';
   const fileId=file?.id??'';
   const parameter=settings.parameters[projectId]??'';
-  const notify=useCallback((value:string)=>setToast(value),[]);
+  const allowMetrics=settings.metricsProjects[projectId]===true;
+  const t=translate(settings.language);
+  const notify=useCallback((value:string)=>{
+    setToast(value);
+    const time=Date.now();
+    setNotifications(old=>[{id:(old[0]?.id??0)+1,time,text:value},...old].slice(0,30));
+  },[]);
   const updateSettings=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(old=>({...old,[key]:value}));
   const choose=useCallback((p:Project,f?:ScriptFile)=>{
     const selected=(f??p.files[0]).id;
     setSelection(old=>old.project===p.id&&old.file===selected?old:{project:p.id,file:selected});
+    setOpenProjects(old=>old.includes(p.id)?old:[...old,p.id]);
     setExpanded(old=>({...old,[p.id]:true}));
     setMenu('');
   },[]);
@@ -141,8 +169,17 @@ export function App() {
     }
     void start();
   },[choose,notify]);
-  useEffect(()=>{document.documentElement.dataset.theme=settings.theme;write('settings',settings);},[settings]);
-  useEffect(()=>{write('selection',selection);setResult(null);setSyntaxError(null);setPreviewWidget(null);setTab('console');},[selection]);
+  useEffect(()=>{
+    document.documentElement.dataset.theme=settings.theme;document.documentElement.dataset.accent=settings.accent;
+    document.documentElement.lang=settings.language;write('settings',settings);
+  },[settings]);
+  useEffect(()=>{void desktop?.setTheme?.(settings.theme).catch(()=>{});},[settings.theme]);
+  useEffect(()=>{write('open-projects',openProjects);},[openProjects]);
+  useEffect(()=>{
+    write('selection',selection);
+    if(selection.file)write('project-files',{...read<Record<string,string>>('project-files',{}),[selection.project]:selection.file});
+    setResult(null);setSyntaxError(null);setPreviewWidget(null);setRenderContext(undefined);setTab('console');
+  },[selection]);
   useEffect(()=>{
     if(!fileId) return;
     const timer=setTimeout(()=>setSyntaxError(validateSource(source)),160);
@@ -169,8 +206,8 @@ export function App() {
     const controller=new AbortController();
     running.current=controller;setActiveRun(true);
     try {
-      const response=await api<RunResult>('/run','POST',{projectId,fileId,source,family:settings.family,
-        parameter,dark:settings.previewDark,demo:settings.demo,allowMetrics:settings.metrics},controller.signal);
+      const response=await api<RunResult>('/run','POST',{projectId,fileId,source,family:settings.family,device:settings.device,
+        parameter,dark:settings.previewDark,demo:settings.demo,allowMetrics,mock:settings.mock},controller.signal);
       if(controller.signal.aborted) return;
       const approximations=[
         ...(settings.family==='extraLarge'?['Extra Large uses an approximate iPad profile.']:[]),
@@ -178,7 +215,10 @@ export function App() {
       ];
       response.warnings=[...new Set([...response.warnings,...approximations])];
       setResult(response);
-      if(!response.error) setPreviewWidget(response.widget);
+      if(!response.error) {
+        setPreviewWidget(response.widget);
+        setRenderContext({widgetKey:fileId,family:settings.family,device:settings.device,dark:settings.previewDark,demo:settings.demo});
+      }
       else setTab('problems');
     } catch(error) {
       if(!controller.signal.aborted) {
@@ -188,7 +228,7 @@ export function App() {
     } finally {
       if(running.current===controller) {setActiveRun(false);running.current=null;}
     }
-  },[projectId,fileId,parameter,source,settings.family,settings.previewDark,settings.demo,settings.metrics]);
+  },[projectId,fileId,parameter,source,settings.family,settings.device,settings.previewDark,settings.demo,allowMetrics,settings.mock]);
   useEffect(()=>{
     running.current?.abort();running.current=null;setActiveRun(false);
     if(!settings.auto||!fileId) return;
@@ -208,6 +248,10 @@ export function App() {
   useEffect(()=>{
     function onKey(event:KeyboardEvent) {
       if(!(event.ctrlKey||event.metaKey)) return;
+      if((event.key.toLowerCase()==='p'&&event.shiftKey)||event.key.toLowerCase()==='k') {
+        event.preventDefault();setDialog(current=>current==='commands'?null:'commands');return;
+      }
+      if(event.key.toLowerCase()==='f'&&event.shiftKey&&!dialog) {event.preventDefault();setDialog('search');return;}
       if(event.key==='Enter'&&!dialog) {event.preventDefault();void execute();}
       if(event.key.toLowerCase()==='s'&&!dialog) {event.preventDefault();void manualSave();}
     }
@@ -260,18 +304,53 @@ export function App() {
       replace(copy);choose(copy);notify('Project duplicated');
     },false);
   }
-  async function importScript(selected:File) {
-    await perform(async()=>{
-      if(!/\.js$/i.test(selected.name)||selected.size>1000000) throw new Error('Choose a JavaScript file under 1 MB');
-      const imported={name:selected.name,source:await selected.text()};
-      if(importIntoProject.current && project) {
+  async function addImported(imported:DesktopScript,into:boolean) {
+      if(into && project) {
         const p=await api<Project>('/projects/'+project.id+'/files','POST',imported);
         replace(p);choose(p,p.files.at(-1));notify('File imported');
-      } else await create(undefined,selected.name.replace(/\.js$/i,''),imported);
+      } else await create(undefined,imported.name.replace(/\.js$/i,''),imported);
+  }
+  async function importScript(selected:File,into=importIntoProject.current) {
+    await perform(async()=>{
+      if(!/\.js$/i.test(selected.name)||selected.size>1000000) throw new Error('Choose a JavaScript file under 1 MB');
+      await addImported(desktop?await desktop.readDroppedScript(selected):{name:selected.name,source:await selected.text()},into);
     },false);
   }
-  const openImport=(into=false)=>{importIntoProject.current=into;upload.current?.click();setMenu('');};
-  function exportFile() {if(file){exportScript(source,file.name);notify('JavaScript file exported');}setMenu('');}
+  const openImport=(into=false)=>{
+    importIntoProject.current=into;setMenu('');
+    const bridge=desktop;
+    if(bridge) void perform(async()=>{const script=await bridge.openScript();if(script)await addImported(script,into);},false);
+    else upload.current?.click();
+  };
+  function exportFile() {
+    setMenu('');
+    if(!file)return;
+    void perform(async()=>{
+      if(desktop){
+        if(!await desktop.saveScript({source,name:file.name}))return;
+      } else exportScript(source,file.name);
+      notify('JavaScript file exported');
+    },false);
+  }
+  function exportProject() {
+    if(!project)return;
+    setMenu('');
+    void perform(async()=>{
+      await Promise.all(project.files.map(file=>saveDraft(file.id)));
+      const bundle=await api<unknown>('/tools/project/export/'+project.id);
+      const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'}));
+      download(url,project.name+'.widgetcraft.json');
+      setTimeout(()=>URL.revokeObjectURL(url),2000);
+      notify('Project archive exported');
+    },false);
+  }
+  async function importBundle(bundle:File) {
+    await perform(async()=>{
+      if(bundle.size>10*1024*1024)throw new Error('Project archives must be under 10 MB');
+      const loaded=await api<Project>('/tools/project/import','POST',JSON.parse(await bundle.text()));
+      replace(loaded);choose(loaded);notify('Project archive imported');
+    },false);
+  }
   function submit(event:FormEvent) {
     event.preventDefault();
     void perform(async()=>{
@@ -288,6 +367,7 @@ export function App() {
         for(const f of opProject.files) delete next[f.id];
         updateDrafts(next);
         const remaining=projects.filter(item=>item.id!==opProject.id);setProjects(remaining);
+        setOpenProjects(old=>old.filter(id=>id!==opProject.id));
         if(selection.project===opProject.id) {
           if(remaining[0]) choose(remaining[0]);else setSelection({project:'',file:''});
         }
@@ -304,37 +384,92 @@ export function App() {
     editor.current?.setPosition({lineNumber:line,column});
     editor.current?.focus();
   }
+  useEffect(()=>{
+    if(!pendingJump||pendingJump.id!==fileId)return;
+    const handle=requestAnimationFrame(()=>{
+      if(!editor.current?.getModel()?.uri.toString().endsWith('/'+fileId+'.js'))return;
+      jump(pendingJump.line,pendingJump.column);setPendingJump(null);
+    });
+    return ()=>cancelAnimationFrame(handle);
+  },[pendingJump,fileId]);
+  function closeProject(id:string) {
+    const remaining=openProjects.filter(item=>item!==id);
+    setOpenProjects(remaining);
+    if(id===projectId) {
+      const next=projects.find(item=>item.id===remaining.at(-1));
+      if(next)choose(next);
+      else setSelection({project:'',file:''});
+    }
+  }
+  function editorAction(id:string) {requestAnimationFrame(()=>{
+    editor.current?.focus();void editor.current?.getAction(id)?.run();
+  });}
+  const commands:Command[]=[
+    {id:'run',label:t('run'),keys:'Ctrl+Enter',invoke:()=>void execute(),disabled:!file},
+    {id:'save',label:t('save'),keys:'Ctrl+S',invoke:()=>void manualSave(),disabled:!file},
+    {id:'new',label:t('newProject'),invoke:()=>show('new')},
+    {id:'templates',label:t('templates'),invoke:()=>show('templates')},
+    {id:'search',label:t('search'),keys:'Ctrl+Shift+F',invoke:()=>show('search'),disabled:!project},
+    {id:'format',label:t('format'),keys:'Shift+Alt+F',invoke:()=>editorAction('editor.action.formatDocument'),disabled:!file},
+    {id:'find',label:t('find'),keys:'Ctrl+F',invoke:()=>editorAction('actions.find'),disabled:!file},
+    {id:'replace',label:t('replace'),keys:'Ctrl+H',invoke:()=>editorAction('editor.action.startFindReplaceAction'),disabled:!file},
+    {id:'export',label:t('exportScript'),invoke:exportFile,disabled:!file},
+    {id:'exportProject',label:t('exportProject'),invoke:exportProject,disabled:!project},
+    {id:'importProject',label:t('importProject'),invoke:()=>bundleInput.current?.click()},
+    {id:'import',label:t('importScript'),invoke:()=>openImport()},
+    {id:'settings',label:t('settings'),invoke:()=>show('appearance')},
+    {id:'runSettings',label:t('runSettings'),invoke:()=>show('settings')},
+    {id:'compat',label:t('compatibility'),invoke:()=>show('compatibility')},
+    {id:'assistant',label:t('assistant'),invoke:()=>show('assistant')},
+    {id:'notifications',label:t('notifications'),invoke:()=>show('notifications')},
+    {id:'projects',label:t('toggleProjects'),invoke:()=>updateSettings('hideProjects',!settings.hideProjects)},
+    {id:'preview',label:t('togglePreview'),invoke:()=>updateSettings('hidePreview',!settings.hidePreview)}
+  ];
   const selectedTemplate=templates.find(item=>item.id===project?.template);
   const displayed=result?{...result,widget:previewWidget}:previewWidget?{widget:previewWidget,error:null,warnings:[],network:[],logs:[],duration:0}:null;
   const outputResult=syntaxError?{widget:result?.widget??null,logs:result?.logs??[],warnings:result?.warnings??[],
     network:result?.network??[],duration:result?.duration??0,error:syntaxError}:result;
-  const dialogTitles:Record<DialogName,string>={new:'New project',templates:'Template library','rename-project':'Rename project',
+  const dialogTitles:Record<DialogName,string>={new:t('newProject'),templates:t('templates'),'rename-project':'Rename project',
     'rename-file':'Rename JavaScript file','new-file':'New JavaScript file','delete-project':'Delete project',
-    'delete-file':'Delete JavaScript file',settings:'Run settings',history:'File history',transfer:'Send to iPhone'};
-  return <div className="app-shell">
+    'delete-file':'Delete JavaScript file',settings:t('runSettings'),history:t('history'),transfer:t('send'),
+    commands:t('commands'),search:t('search'),notifications:t('notifications'),appearance:t('settings'),compatibility:t('compatibility'),assistant:t('assistant')};
+  return <div className={'app-shell'+(desktop?' desktop-shell':'')} onDragOver={event=>{
+    if(event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy';setDragging(true);}
+  }} onDragLeave={event=>{if(!event.relatedTarget||!event.currentTarget.contains(event.relatedTarget as Node))setDragging(false);}}
+    onDrop={event=>{
+      if(!event.dataTransfer.files.length)return;
+      event.preventDefault();setDragging(false);
+      const dropped=Array.from(event.dataTransfer.files).slice(0,16);
+      void (async()=>{for(const entry of dropped){if(entry.name.endsWith('.widgetcraft.json'))await importBundle(entry);else await importScript(entry,false);}})();
+    }}>
     <header className="topbar">
       <div className="brand-group">
         <button className="icon-btn mobile-menu" aria-label="Toggle projects" onClick={()=>setMobileSidebar(!mobileSidebar)}><Menu size={19}/></button>
         <div className="brand-mark" aria-hidden="true"><Braces size={20}/></div>
-        <span className="brand-name">Scriptable Studio</span>
+        <span className="brand-name">WidgetCraft</span>
+        <button className="icon-btn desktop-project-toggle" title={t('toggleProjects')} aria-label={t('toggleProjects')} onClick={()=>updateSettings('hideProjects',!settings.hideProjects)}><PanelLeft size={16}/></button>
       </div>
       <div className="header-actions">
+        <button className="button secondary command-trigger" title={t('commands')} aria-label={t('commands')} onClick={()=>show('commands')}><CommandIcon size={16}/><span>{t('commands')}</span><kbd>Ctrl K</kbd></button>
+        <button className="icon-btn notices-button" aria-label={t('notifications')} title={t('notifications')} onClick={()=>show('notifications')}><Bell size={16}/></button>
+        <button className="icon-btn" aria-label={t('settings')} title={t('settings')} onClick={()=>show('appearance')}><Settings2 size={16}/></button>
         <button className="icon-btn theme-button" title="Toggle studio theme" aria-label="Toggle studio theme" onClick={()=>updateSettings('theme',settings.theme==='light'?'dark':'light')}>{settings.theme==='light'?<Moon size={18}/>:<Sun size={18}/>}</button>
-        <button className="button secondary send-button" aria-label="Send to iPhone" disabled={!file} onClick={()=>show('transfer')}><Smartphone size={17}/><span>Send to iPhone</span></button>
+        <button className="button secondary send-button" aria-label={t('send')} disabled={!file} onClick={()=>show('transfer')}><Smartphone size={17}/><span>{t('send')}</span></button>
         <div className="run-group">
           <button className="run-button" disabled={!file} title={activeRun?'Stop script':'Run script (Ctrl+Enter)'} aria-keyshortcuts={activeRun?undefined:'Control+Enter'} onClick={()=>activeRun?running.current?.abort():void execute()}>
-            {activeRun?<Square size={16}/>:<Play size={16}/>}<span>{activeRun?'Stop':'Run'}</span>
+            {activeRun?<Square size={16}/>:<Play size={16}/>}<span>{activeRun?t('stop'):t('run')}</span>
             {!activeRun&&<kbd className="run-shortcut" aria-hidden="true">Ctrl ↵</kbd>}
           </button>
           <button className="run-options" title="Run settings" aria-label="Run settings" onClick={()=>show('settings')}><ChevronDown size={16}/></button>
         </div>
       </div>
     </header>
-    <main className="workspace">
+    <main className={'workspace '+(settings.hideProjects?'projects-closed ':'')+(settings.hidePreview?'preview-closed':'')}
+      style={{'--project-pane':settings.leftWidth+'px','--preview-pane':settings.rightWidth+'px'} as React.CSSProperties}>
       <aside className={'sidebar pane '+(mobileSidebar?'mobile-open':'')} aria-label="Projects">
         <div className="pane-heading sidebar-heading">
-          <div className="section-title"><h2>Projects</h2></div>
-          <button className="icon-btn accent-icon" title="New project" aria-label="New project" onClick={()=>show('new')}><Plus size={19}/></button>
+          <div className="section-title"><h2>{t('projects')}</h2></div>
+          <button className="icon-btn accent-icon" title={t('newProject')} aria-label={t('newProject')} onClick={()=>show('new')}><Plus size={19}/></button>
         </div>
         <div className="project-list">
           {initializing&&<p className="sidebar-empty">Loading projects…</p>}
@@ -350,6 +485,7 @@ export function App() {
                   <button onClick={()=>show('new-file',p)}><Plus size={15}/>New file</button>
                   <button onClick={()=>{choose(p);openImport(true);}}><Upload size={15}/>Import into project</button>
                   <button onClick={()=>show('rename-project',p)}><Pencil size={15}/>Rename project</button>
+                  {p.id===projectId&&<button onClick={exportProject}><ArrowDownToLine size={15}/>{t('exportProject')}</button>}
                   <button onClick={()=>void duplicate(p)}><Copy size={15}/>Duplicate project</button>
                   <button className="danger" onClick={()=>show('delete-project',p)}><Trash2 size={15}/>Delete project</button>
                 </div>}
@@ -361,12 +497,19 @@ export function App() {
           </div>)}
         </div>
         <div className="sidebar-tools">
-          <button onClick={()=>show('templates')}><Layers3 size={17}/><span>Template library</span><ChevronRight size={14} className="end"/></button>
-          <button onClick={()=>openImport()}><Upload size={17}/><span>Import JavaScript</span></button>
+          <button onClick={()=>show('templates')}><Layers3 size={17}/><span>{t('templates')}</span><ChevronRight size={14} className="end"/></button>
+          <button onClick={()=>openImport()}><Upload size={17}/><span>{t('importScript')}</span></button>
         </div>
       </aside>
 
       <section className="source pane" aria-label="JavaScript editor">
+        {openProjects.filter(id=>projects.some(p=>p.id===id)).length>1&&<div className="open-projects" aria-label={t('openViews')}>
+          {openProjects.map(id=>{
+            const p=projects.find(item=>item.id===id);if(!p)return null;
+            return <span key={id} className={id===projectId?'active':''}><button onClick={()=>choose(p,p.files.find(f=>f.id===read<Record<string,string>>('project-files',{})[id]))}>{p.name}</button>
+              <button onClick={()=>closeProject(id)} aria-label={t('close')+' '+p.name}><X size={12}/></button></span>;
+          })}
+        </div>}
         <div className="editor-heading">
           <div className="editor-tabs" role="tablist" aria-label="Project files">
             {project?.files.map(f=><button key={f.id} role="tab" aria-selected={fileId===f.id} className={fileId===f.id?'active':''} onClick={()=>choose(project,f)}>
@@ -388,7 +531,7 @@ export function App() {
           </div>
         </div>
         {file?<><div className="breadcrumbs"><span>{project?.name}</span><ChevronRight size={12}/><FileCode2 size={13}/><span>{file.name}</span></div>
-          <div className="monaco-wrap"><CodeEditor id={file.id} value={source} dark={settings.theme==='dark'} onChange={edit} onMount={(instance,m)=>{
+          <div className="monaco-wrap"><CodeEditor id={file.id} value={source} dark={settings.theme!=='light'} oled={settings.theme==='oled'} minimap={settings.minimap} onChange={edit} onMount={(instance,m)=>{
             editor.current=instance;monaco.current=m;
             instance.onDidChangeCursorPosition(event=>setPosition({line:event.position.lineNumber,column:event.position.column}));
           }}/></div></>:<div className="editor-empty"><CodeXml size={38}/><h2>{initializing?'Opening workspace…':'Open a JavaScript file'}</h2>
@@ -396,38 +539,71 @@ export function App() {
       </section>
 
       <Preview family={settings.family} setFamily={value=>updateSettings('family',value)} dark={settings.previewDark}
+        device={settings.device} setDevice={value=>updateSettings('device',value)} widgetKey={fileId} renderContext={renderContext}
         setDark={value=>updateSettings('previewDark',value)} result={displayed} running={activeRun} demo={settings.demo} name={file?.name??'widget.js'} notify={notify}/>
-      <Output result={outputResult} running={activeRun} tab={tab} setTab={setTab} clear={()=>setResult(null)} jump={jump}/>
+      <Output result={outputResult} running={activeRun} tab={tab} setTab={setTab} clear={()=>setResult(null)} jump={jump} retry={()=>void execute()} runKey={fileId} t={t}/>
+      {!settings.hideProjects&&<PanelGrip label="Resize project panel" value={settings.leftWidth} min={184} max={320} direction={1} onResize={v=>updateSettings('leftWidth',v)}/>}
+      {!settings.hidePreview&&<PanelGrip label="Resize preview panel" value={settings.rightWidth} min={320} max={600} direction={-1} onResize={v=>updateSettings('rightWidth',v)}/>}
     </main>
     <footer className="statusbar">
-      <div><span className={'status-light '+(file&&!drafts[file.id]&&!activeRun?'saved':'')}/><span>{activeRun?'Running':file&&drafts[file.id]?'Saving changes':file?'Saved locally':'Local workspace'}</span></div>
+      <div><span className={'status-light '+(file&&!drafts[file.id]&&!activeRun?'saved':'')}/><span>{activeRun?t('run'):file&&drafts[file.id]?t('saving'):file?t('saved'):t('workspace')}</span></div>
       <div className="status-right">
         {file&&<><span>Ln {position.line}, Col {position.column}</span><span>JavaScript</span><span className="encoding">UTF-8</span></>}
-        <button className={'status-auto '+(settings.auto?'on':'')} onClick={()=>updateSettings('auto',!settings.auto)} aria-pressed={settings.auto}>Auto preview {settings.auto?'on':'off'}</button>
+        <button className={'status-auto '+(settings.auto?'on':'')} onClick={()=>updateSettings('auto',!settings.auto)} aria-pressed={settings.auto}>{t(settings.auto?'autoOn':'autoOff')}</button>
       </div>
     </footer>
     <input ref={upload} hidden type="file" accept=".js,text/javascript,application/javascript" onChange={event=>{
       const selected=event.target.files?.[0];if(selected)void importScript(selected);event.target.value='';
     }}/>
+    <input ref={bundleInput} hidden type="file" accept=".json,application/json" onChange={event=>{
+      const selected=event.target.files?.[0];if(selected)void importBundle(selected);event.target.value='';
+    }}/>
+    {dragging&&<div className="drop-indicator" aria-hidden="true"><Upload size={24}/>{t('importScript')}</div>}
 
-    {dialog&&<Modal key={dialog} title={dialogTitles[dialog]} close={()=>setDialog(null)}>
+    {dialog&&<Modal key={dialog} title={dialogTitles[dialog]} close={()=>setDialog(null)} closeLabel={t('close')}
+      wide={['assistant','compatibility'].includes(dialog)}>
+      {dialog==='commands'&&<Commands entries={commands} t={t} close={()=>setDialog(null)}/>}
+      {dialog==='search'&&project&&<ProjectSearch t={t} files={project.files.map(f=>({...f,source:drafts[f.id]?.source??f.source}))} select={(id,line,column)=>{
+        choose(project,project.files.find(f=>f.id===id));setPendingJump({id,line,column});setDialog(null);
+      }}/>}
+      {dialog==='compatibility'&&<Compatibility/>}
+      {dialog==='assistant'&&<Assistant source={file?source:undefined} projectId={projectId||undefined} dark={settings.theme!=='light'}
+        apply={value=>{edit(value);notify('Assistant proposal applied to the active editor');}}/>}
+      {dialog==='notifications'&&<div className="notice-list">{notifications.length?notifications.map(item=><div key={item.id}>
+        <time>{new Date(item.time).toLocaleTimeString(settings.language)}</time><span>{item.text}</span></div>):<p>{t('noNotifications')}</p>}</div>}
+      {dialog==='appearance'&&<div className="workspace-settings">
+        <label className="field">{t('appearance')}<select aria-label={t('appearance')} value={settings.theme} onChange={event=>updateSettings('theme',event.target.value as Settings['theme'])}>
+          <option value="light">{t('light')}</option><option value="dark">{t('dark')}</option><option value="oled">{t('oled')}</option>
+        </select></label>
+        <label className="field">{t('language')}<select aria-label={t('language')} value={settings.language} onChange={event=>updateSettings('language',event.target.value as Language)}>
+          <option value="en">English</option><option value="ru">Русский</option><option value="uk">Українська</option>
+        </select></label>
+        <label className="field">{t('accent')}<select aria-label={t('accent')} value={settings.accent} onChange={event=>updateSettings('accent',event.target.value as Settings['accent'])}>
+          <option value="blue">Blue</option><option value="teal">Teal</option><option value="amber">Amber</option>
+        </select></label>
+        <CheckField label={t('minimap')} checked={settings.minimap} change={value=>updateSettings('minimap',value)}/>
+        <CheckField label={t('toggleProjects')} checked={!settings.hideProjects} change={value=>updateSettings('hideProjects',!value)}/>
+        <CheckField label={t('togglePreview')} checked={!settings.hidePreview} change={value=>updateSettings('hidePreview',!value)}/>
+        <div className="dialog-actions"><button className="button secondary" onClick={()=>setSettings(old=>({...old,leftWidth:defaults.leftWidth,rightWidth:defaults.rightWidth}))}>{t('reset')}</button></div>
+      </div>}
       {['new','rename-project','rename-file','new-file','delete-project','delete-file'].includes(dialog)&&<form onSubmit={submit}>
         {dialog.startsWith('delete')?<p>Delete <strong>{dialog==='delete-project'?opProject?.name:opFile?.name}</strong> and its saved history?</p>:
           <label className="field">{dialog.includes('file')?'File name':'Project name'}<input autoFocus required value={field} onChange={event=>setField(event.target.value)} maxLength={100} placeholder={dialog.includes('file')?'widget.js':'My Widget'}/></label>}
         <div className="dialog-actions"><button type="button" className="button secondary" onClick={()=>setDialog(null)}>Cancel</button>
           <button className={'button '+(dialog.startsWith('delete')?'danger-button':'primary')} disabled={busy}>{dialog.startsWith('delete')?'Delete':dialog.startsWith('new')?'Create':'Save'}</button></div>
       </form>}
-      {dialog==='templates'&&<div className="template-list">
-        {templates.map(item=><button key={item.id} disabled={busy} onClick={()=>void perform(()=>create(item.id))}>
-          <FileCode2 size={16}/>
-          <div><strong>{item.name}</strong><small>{item.description}</small></div><ChevronRight size={17}/>
-        </button>)}
-      </div>}
+      {dialog==='templates'&&<TemplateLibrary templates={templates} busy={busy} onCreate={id=>void perform(()=>create(id))}/>}
       {dialog==='settings'&&<div className="settings-content">
         {selectedTemplate&&<p className="setup-note">{selectedTemplate.setup}</p>}
         <CheckField label="Auto preview" description="Runs the script after you stop typing." checked={settings.auto} change={value=>updateSettings('auto',value)}/>
         <CheckField label="Demo Mode" description="Built-in templates use labeled example data." checked={settings.demo} change={value=>updateSettings('demo',value)}/>
-        {(project?.template==='pc'||project?.template==='codex')&&<CheckField label="Local metrics" description={project.template==='pc'?'Share aggregate CPU and memory measurements with this template.':'Share aggregate token counts from up to seven days of local Codex sessions.'} checked={settings.metrics} change={value=>updateSettings('metrics',value)}/>}
+        <CheckField label="Mock HTTP response" description="Intercept matching GET requests for this run." checked={settings.mock.enabled} change={enabled=>updateSettings('mock',{...settings.mock,enabled})}/>
+        {settings.mock.enabled&&<div className="mock-fields">
+          <label className="field">Request URL<input type="url" value={settings.mock.url} onChange={event=>updateSettings('mock',{...settings.mock,url:event.target.value})}/></label>
+          <label className="field">Status<input type="number" min={200} max={599} value={settings.mock.status||''} onChange={event=>updateSettings('mock',{...settings.mock,status:Number(event.target.value)})}/></label>
+          <label className="field">Response JSON<textarea rows={3} value={settings.mock.body} onChange={event=>updateSettings('mock',{...settings.mock,body:event.target.value})}/></label>
+        </div>}
+        {(project?.template==='pc'||project?.template==='codex')&&<CheckField label="Local metrics" description={project.template==='pc'?'Share aggregate CPU and memory measurements with this project.':'Share aggregate token counts from up to seven days of local Codex sessions with this project.'} checked={allowMetrics} change={value=>updateSettings('metricsProjects',{...settings.metricsProjects,[project.id]:value})}/>}
         {project&&<><label className="field">Widget parameter<textarea rows={2} placeholder="Value exposed through args.widgetParameter" value={settings.parameters[projectId]??''}
           maxLength={4000} onChange={event=>updateSettings('parameters',{...settings.parameters,[projectId]:event.target.value})}/></label>
           <div className="settings-keys"><h3><KeyRound size={15}/> Project Keychain</h3>
@@ -472,4 +648,3 @@ export function App() {
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button className="icon-btn" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={15}/></button></div>}
   </div>;
 }
-
